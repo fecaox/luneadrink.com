@@ -25,3 +25,26 @@ export function weekStart(date) {
   const day = new Date(date + 'T12:00:00Z').getUTCDay();
   return addDays(date, -((day + 6) % 7));
 }
+
+export function monthStart(date) {
+  return date.slice(0, 7) + '-01';
+}
+
+export function moveMonths(date, months) {
+  const value = new Date(monthStart(date) + 'T12:00:00Z');
+  value.setUTCMonth(value.getUTCMonth() + months);
+  return value.toISOString().slice(0, 10);
+}
+
+export function monthDays(date) {
+  const first = monthStart(date);
+  const next = moveMonths(first, 1);
+  const start = weekStart(first);
+  const last = addDays(next, -1);
+  const end = addDays(weekStart(last), 7);
+  const days = [];
+  for (let day = start; day < end; day = addDays(day, 1)) {
+    days.push(day >= first && day < next ? day : null);
+  }
+  return days;
+}

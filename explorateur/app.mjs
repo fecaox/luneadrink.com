@@ -1,4 +1,4 @@
-import { addDays, fold, matchEvents, weekStart } from './model.mjs';
+import { addDays, fold, matchEvents, monthDays, monthStart, moveMonths, weekStart } from './model.mjs';
 import { categories, events, profiles, resources } from './data.mjs';
 import { isayaUrl, isayaEvents, isayaCheckedOn, places, isPast, matchIsaya, shelves, retreatChecks } from './discovery.mjs';
 import { mountGlobe } from './globe.mjs';
@@ -16,6 +16,9 @@ const icons = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>',
   prev: '<path d="m14 5-7 7 7 7"/>', next: '<path d="m10 5 7 7-7 7"/>',
   globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  video: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>',
+  headphones: '<path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="5" height="7" rx="2"/><rect x="16" y="12" width="5" height="7" rx="2"/>',
+  article: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -27,6 +30,14 @@ const date = (value, options = { weekday: 'short', day: 'numeric', month: 'short
 const money = value => value ? new Intl.NumberFormat('fr-FR', {
   style: 'currency', currency: 'EUR', maximumFractionDigits: 2, minimumFractionDigits: 0
 }).format(value) : 'Gratuit';
+const resourceFormats = [
+  { type: 'Vidéo', label: 'Vidéos', slug: 'videos', icon: 'video' },
+  { type: 'Podcast', label: 'Podcasts', slug: 'podcasts', icon: 'headphones' },
+  { type: 'Article', label: 'Articles', slug: 'articles', icon: 'article' },
+  { type: 'Pratique', label: 'Pratiques', slug: 'pratiques', icon: 'spark' }
+];
+const resourceTopics = [...new Set(resources.map(resource => resource.topic))].sort((a, b) => a.localeCompare(b, 'fr'));
+const agendaRoutes = { liste: '#explorer', semaine: '#explorer/semaine', mois: '#explorer/calendrier' };
 const categoriesOfEvents = categories.slice(0, 4).map(([name]) => name);
 const cities = [...new Set(events.map(event => event.city))].sort((a, b) => a.localeCompare(b, 'fr'));
 const status = document.querySelector('#status');
@@ -53,7 +64,10 @@ function write(key, value) {
 
 const favorites = new Set(read('favoris', []));
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
-let agendaWeek = weekStart(events[0]?.date || today);
+const firstAgendaDay = events[0]?.date || today;
+let agendaWeek = weekStart(firstAgendaDay);
+let agendaMonth = monthStart(firstAgendaDay);
+let agendaDay = firstAgendaDay;
 let activeFilters = {};
 let view = 'liste';
 let profileType = '';
@@ -104,7 +118,7 @@ function profileCard(profile) {
 
 function resourceCard(resource) {
   return `<article class="card"><div class="card-media">${picture(resource.image, 'loading="lazy"')}<span class="listing-type">${resource.type}</span></div>
-    <div class="card-body"><div class="event-date">${resource.topic} · ${resource.length}</div>
+    <div class="card-body"><div class="event-date">${resource.shelf} · ${resource.length}</div>
     <h3><button class="text-button stretched" data-resource="${resource.id}">${resource.title}</button></h3><p>${resource.description}</p>${resource.source ? `<div class="card-footer"><span>${resource.source}</span></div>` : ''}</div></article>`;
 }
 
@@ -159,7 +173,7 @@ function home() {
   </div></section>
   <section class="shell block">
     ${sectionHead('Bibliothèque consciente', 'Des articles, pratiques, vidéos et podcasts pour explorer à votre rythme.', 'Voir les ressources', '#inspiration')}
-    <div class="cards">${[resources[1], resources[4], resources[5]].map(resourceCard).join('')}</div>
+    ${libraryFormatChoices(true)}
   </section>
   <section class="shell block">
     ${sectionHead('Celles et ceux qui vous accueillent', 'Découvrez les personnes, les collectifs et les lieux derrière les activités.', 'Ouvrir l’annuaire', '#rencontres')}
@@ -321,7 +335,8 @@ function agenda() {
     <p id="result-count" aria-live="polite"></p>
     <div class="segmented" aria-label="Vue de l’agenda">
       <button type="button" data-view="liste" aria-pressed="${view === 'liste'}">${icon('list')} Liste</button>
-      <button type="button" data-view="calendrier" aria-pressed="${view === 'calendrier'}">${icon('calendar')} Semaine</button>
+      <button type="button" data-view="semaine" aria-pressed="${view === 'semaine'}">${icon('calendar')} Semaine</button>
+      <button type="button" data-view="mois" aria-pressed="${view === 'mois'}">${icon('calendar')} Calendrier</button>
     </div>
   </div>
   <p class="demo-note">Aperçu du pilote · Événements de démonstration</p><div id="agenda-results"></div></section>`;
@@ -337,6 +352,10 @@ function renderAgendaResults() {
       empty('Aucune activité trouvée', 'Modifiez vos filtres pour élargir la recherche.');
     return;
   }
+  if (view === 'mois') {
+    target.innerHTML = renderMonth(found);
+    return;
+  }
   const last = addDays(agendaWeek, 6);
   const days = Array.from({ length: 7 }, (_, index) => {
     const day = addDays(agendaWeek, index);
@@ -350,22 +369,106 @@ function renderAgendaResults() {
       <div class="week-grid">${days}</div></div>`;
 }
 
+const monthWeekdays = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
+const fullDay = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+const arrowDays = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+
+function dateSummary(count) {
+  return count ? `${count} ${count === 1 ? 'événement' : 'événements'}` : 'Aucun événement';
+}
+
+function renderMonth(found) {
+  const byDay = new Map();
+  for (const event of found) {
+    if (!byDay.has(event.date)) byDay.set(event.date, []);
+    byDay.get(event.date).push(event);
+  }
+  const days = monthDays(agendaMonth).map(day => {
+    if (!day) return '<span class="month-spacer" aria-hidden="true"></span>';
+    const count = byDay.get(day)?.length || 0;
+    const selected = day === agendaDay;
+    return `<button class="month-day" type="button" data-day="${day}" tabindex="${selected ? 0 : -1}" aria-pressed="${selected}"
+      ${day === today ? 'aria-current="date"' : ''} aria-label="${date(day, fullDay)} · ${dateSummary(count)}" aria-controls="month-details">
+      <span>${Number(day.slice(-2))}</span>${count ? `<small aria-hidden="true">${count}</small>` : ''}
+    </button>`;
+  }).join('');
+  const entries = byDay.get(agendaDay) || [];
+  return `<div class="month-layout">
+    <div class="month-calendar">
+      <div class="month-nav">
+        <button class="icon-button" type="button" data-month-shift="-1" aria-label="Mois précédent">${icon('prev')}</button>
+        <h2 id="month-caption" aria-live="polite">${date(agendaMonth, { month: 'long', year: 'numeric' })}</h2>
+        <button class="icon-button" type="button" data-month-shift="1" aria-label="Mois suivant">${icon('next')}</button>
+      </div>
+      <div class="month-grid" role="group" aria-labelledby="month-caption">
+        ${monthWeekdays.map(day => `<span class="month-weekday" aria-hidden="true">${day}</span>`).join('')}
+        ${days}
+      </div>
+      <div class="month-footer">
+        <button type="button" class="button button-outline" data-month-today>Aujourd’hui</button>
+        <span>Le chiffre indique le nombre d’événements.</span>
+      </div>
+    </div>
+    <section class="month-details" id="month-details" aria-live="polite" aria-labelledby="month-day-title">
+      <h2 id="month-day-title">${date(agendaDay, fullDay)}</h2>
+      <p>${dateSummary(entries.length)}</p>
+      ${entries.length ? `<ul class="month-entries">${entries.map(event => `<li>
+        <button class="month-entry" type="button" data-event="${event.id}">
+          <span class="event-date">${event.time.replace(':', ' h ')} · ${event.city}</span>
+          <strong>${event.title}</strong>
+          <span class="month-entry-action">Voir la fiche</span>
+        </button>
+      </li>`).join('')}</ul>` : '<p class="month-no-events">Choisissez une autre date ou modifiez les filtres.</p>'}
+    </section>
+  </div>`;
+}
+
+function showMonth(dateValue) {
+  agendaMonth = monthStart(dateValue);
+  agendaDay = dateValue;
+  renderAgendaResults();
+}
+
 function facets(items, selected, type) {
   return `<div class="facets" aria-label="Filtres">${[['', 'Tout voir'], ...items.map(item => [item, item])].map(([value, name]) =>
     `<button type="button" data-facet="${type}" data-value="${value}" aria-pressed="${value === selected}">${name}</button>`).join('')}</div>`;
 }
 
+function libraryFormatChoices(home = false) {
+  const formats = home ? resourceFormats : [{ label: 'Tout voir', slug: '', icon: 'list' }, ...resourceFormats];
+  const items = formats.map(format => {
+    const content = `<span class="format-icon">${icon(format.icon)}</span><strong>${format.label}</strong>`;
+    return home
+      ? `<a class="format-choice" href="#inspiration/${format.slug}">${content}</a>`
+      : `<button class="format-choice" type="button" data-library-format="${format.slug}" aria-pressed="${(resourceFilters.type || '') === (format.type || '')}">${content}</button>`;
+  }).join('');
+  return `<div class="format-choices${home ? ' format-choices-home' : ''}" role="group" aria-label="Parcourir par format">${items}</div>`;
+}
+
+function setLibraryFilters(filters) {
+  resourceFilters = filters;
+  const format = resourceFormats.find(item => item.type === filters.type);
+  const hash = format ? `#inspiration/${format.slug}` : '#inspiration';
+  if (location.hash !== hash) history.replaceState(history.state, '', hash);
+  renderLibraryResults();
+}
+
 function library() {
-  return `${pageHeading('S’INSPIRER', 'Bibliothèque consciente', 'Trouvez une pratique, un article, un podcast ou une vidéo. Les ressources externes s’ouvrent chez leur éditeur.', 'book')}
+  return `${pageHeading('S’INSPIRER', 'Bibliothèque consciente', 'Choisissez ce que vous voulez regarder, écouter, lire ou essayer.', 'book')}
   <section class="shell page-body">
     <form class="search-panel library-search" id="library-search" role="search">
       <div class="search-main">
         <label class="search-field query-field">${icon('search')}<span><b>Mot-clé</b><input type="search" name="query" placeholder="Écoute, méditation, nature…" value="${escape(resourceFilters.query)}"></span></label>
-        <label class="search-field">${icon('book')}<span><b>Rubrique</b><select name="shelf">${options(shelves, resourceFilters.shelf, 'Toutes les rubriques')}</select></span></label>
-        <label class="search-field"><span><b>Format</b><select name="type">${options(['Article', 'Pratique', 'Podcast', 'Vidéo'], resourceFilters.type, 'Tous les formats')}</select></span></label>
+        <label class="search-field">${icon('book')}<span><b>Thématique</b><select name="shelf">
+          <option value="">Toutes les thématiques</option>
+          <optgroup label="Thèmes">${resourceTopics.map(topic => `<option value="topic:${escape(topic)}"${resourceFilters.shelf === 'topic:' + topic ? ' selected' : ''}>${escape(topic)}</option>`).join('')}</optgroup>
+          <optgroup label="Rubriques">${shelves.map(shelf => `<option value="${escape(shelf)}"${resourceFilters.shelf === shelf ? ' selected' : ''}>${escape(shelf)}</option>`).join('')}</optgroup>
+        </select></span></label>
+        <label class="search-field"><span><b>Format</b><select name="type">${options(resourceFormats.map(format => [format.type, format.label]), resourceFilters.type, 'Tous les formats')}</select></span></label>
         <button class="button button-orange search-submit" type="submit">${icon('search')} Rechercher</button>
       </div>
     </form>
+    ${libraryFormatChoices()}
     <div id="library-results" aria-live="polite"></div>
   </section>`;
 }
@@ -375,12 +478,20 @@ function renderLibraryResults() {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const found = resources.filter(resource => {
     const text = fold([resource.title, resource.topic, resource.shelf, resource.description, resource.source].join(' '));
-    return (!type || resource.type === type) && (!shelf || resource.shelf === shelf) && words.every(word => text.includes(word));
+    return (!type || resource.type === type)
+      && (!shelf || resource.shelf === shelf || 'topic:' + resource.topic === shelf)
+      && words.every(word => text.includes(word));
   });
-  const result = found.length ? shelves.map(name => {
-    const entries = found.filter(resource => resource.shelf === name);
-    return entries.length ? `<section class="shelf"><h2>${name}</h2><div class="cards">${entries.map(resourceCard).join('')}</div></section>` : '';
-  }).join('') : empty('Aucune ressource trouvée', 'Essayez un autre mot-clé ou changez de format.');
+  document.querySelectorAll('[data-library-format]').forEach(button => {
+    const format = resourceFormats.find(item => item.slug === button.dataset.libraryFormat);
+    button.setAttribute('aria-pressed', String((type || '') === (format?.type || '')));
+  });
+  const groups = resourceFormats.map(format => {
+    const entries = found.filter(resource => resource.type === format.type);
+    return entries.length ? `<section class="library-group"><h2>${format.label}</h2><div class="cards">${entries.map(resourceCard).join('')}</div></section>` : '';
+  }).filter(Boolean);
+  const result = groups.length ? `<div class="library-groups${groups.length > 1 ? ' library-groups-multiple' : ''}">${groups.join('')}</div>` :
+    empty('Aucune ressource trouvée', 'Essayez un autre mot-clé, une autre thématique ou un autre format.');
   document.querySelector('#library-results').innerHTML = `<p class="library-count">${found.length} ressource${found.length === 1 ? '' : 's'}</p>` + result;
 }
 
@@ -436,13 +547,15 @@ const pages = { accueil: home, isaya, explorer: agenda, inspiration: library, re
   retraites: retreats, retour: feedback, favoris: saved, contribuer: contribute, 'a-propos': about };
 let isayaRoute;
 function render(resetScroll = false) {
-  const [asked, placeId] = location.hash.slice(1).split('/');
+  const [asked, sectionId] = location.hash.slice(1).split('/');
   if (asked === 'isaya' && isayaRoute !== location.hash) {
     isayaRoute = location.hash;
-    isayaFilters = { city: places.find(place => place.id === placeId)?.name || '' };
+    isayaFilters = { city: places.find(place => place.id === sectionId)?.name || '' };
     isayaPeriod = 'all';
   }
   if (asked !== 'isaya') isayaRoute = undefined;
+  if (asked === 'explorer') view = Object.keys(agendaRoutes).find(key => agendaRoutes[key] === location.hash) || 'liste';
+  if (asked === 'inspiration') resourceFilters = { type: resourceFormats.find(format => format.slug === sectionId)?.type || '' };
   currentPage = Object.hasOwn(pages, asked) ? asked : 'accueil';
   if (detail.open) detail.close();
   main.innerHTML = pages[currentPage]();
@@ -588,8 +701,32 @@ document.addEventListener('click', event => {
     renderAgendaResults();
     document.querySelector(`[data-week="${week}"]`).focus();
   }
+  if (control.dataset.day) {
+    showMonth(control.dataset.day);
+    document.querySelector('[data-day][aria-pressed="true"]').focus({ preventScroll: true });
+    const details = document.querySelector('#month-details');
+    if (innerWidth <= 760 && details.getBoundingClientRect().top > innerHeight - 80) {
+      details.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  if (control.dataset.monthShift) {
+    const month = moveMonths(agendaMonth, Number(control.dataset.monthShift));
+    const first = matchEvents(events, activeFilters).find(event => monthStart(event.date) === month);
+    showMonth(first?.date || month);
+    document.querySelector(`[data-month-shift="${control.dataset.monthShift}"]`).focus({ preventScroll: true });
+  }
+  if (control.hasAttribute('data-month-today')) {
+    showMonth(today);
+    document.querySelector('[data-month-today]').focus({ preventScroll: true });
+  }
+  if (control.hasAttribute('data-library-format')) {
+    const form = document.querySelector('#library-search');
+    form.elements.type.value = resourceFormats.find(format => format.slug === control.dataset.libraryFormat)?.type || '';
+    setLibraryFilters(Object.fromEntries(new FormData(form)));
+  }
   if (nextView) {
     view = nextView;
+    history.replaceState(history.state, '', agendaRoutes[view]);
     renderAgendaResults();
   }
   if (facet) {
@@ -599,7 +736,9 @@ document.addEventListener('click', event => {
   }
   if (control.id === 'reset-filters') {
     activeFilters = {};
-    agendaWeek = weekStart(events[0]?.date || today);
+    agendaWeek = weekStart(firstAgendaDay);
+    agendaMonth = monthStart(firstAgendaDay);
+    agendaDay = firstAgendaDay;
     render();
     document.querySelector('#catalog-query').focus();
   }
@@ -628,6 +767,8 @@ document.addEventListener('submit', event => {
     activeFilters = values;
     const first = matchEvents(events, values)[0];
     agendaWeek = weekStart(values.from || first?.date || today);
+    agendaDay = first?.date || values.from || today;
+    agendaMonth = monthStart(agendaDay);
     if (form.id === 'home-search') {
       view = 'liste';
       location.hash = 'explorer';
@@ -642,8 +783,7 @@ document.addEventListener('submit', event => {
   }
   if (form.id === 'library-search') {
     event.preventDefault();
-    resourceFilters = values;
-    renderLibraryResults();
+    setLibraryFilters(values);
   }
   if (form.id === 'feedback') {
     event.preventDefault();
@@ -660,6 +800,13 @@ document.addEventListener('submit', event => {
     const slug = fold(values.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'proposition';
     downloadJson(values, `activite-${slug}.json`, 'Fiche prête à être partagée.');
   }
+});
+document.addEventListener('keydown', event => {
+  const day = event.target.dataset.day;
+  if (!day || !Object.hasOwn(arrowDays, event.key)) return;
+  event.preventDefault();
+  showMonth(addDays(day, arrowDays[event.key]));
+  document.querySelector('[data-day][aria-pressed="true"]').focus({ preventScroll: true });
 });
 document.addEventListener('input', event => {
   if (event.target.form?.id === 'catalog-search') event.target.form.elements.to.setCustomValidity('');
