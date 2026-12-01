@@ -483,3 +483,36 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+.card-media.card-video-cover { aspect-ratio: 16 / 9; height: auto; }
+.card-video-cover img { object-fit: contain; }
+.card-play {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: var(--deep);
+  color: var(--white);
+  border-radius: 50%;
+}
+.library-groups-multiple .library-group-wide { grid-column: 1 / -1; }
+.library-groups-multiple .library-group-wide .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.dialog-video-copy { padding-top: 40px; }
+.dialog-video-copy h2 { margin-right: 22px; }
+.resource-player {
+  background: #101914;
+  border-radius: 9px;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-top: 18px;
+}
+@media (max-width: 760px) {
+  .library-groups-multiple .library-group-wide .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+}
+@media (max-width: 500px) {
+  .library-groups-multiple .library-group-wide .cards { grid-template-columns: 1fr; }
+}

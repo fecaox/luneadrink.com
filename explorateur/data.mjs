@@ -48,7 +48,24 @@ export const events = examples.map(([id, title, category, city, offset, time, pr
     host: host.name, tags, description, practical, image: host.image, demo: true };
 }).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
+const hostedVideos = [
+  ['un-pour-cent-de-mieux', '1 % de mieux chaque jour', 'Habitudes', shelves[0], '6 min 39 s',
+    'Une réflexion sur les petits changements que l’on peut répéter au quotidien.'],
+  ['intuition-et-decision', 'Le rôle de l’intuition dans la prise de décision', 'Intuition', shelves[1], '6 min 39 s',
+    'Une vidéo sur la place de l’intuition dans les décisions.'],
+  ['lacher-prise', 'Lâcher prise ≠ renoncer', 'Lâcher prise', shelves[1], '6 min 17 s',
+    'Une réflexion sur la différence entre lâcher prise et renoncer.'],
+  ['corps-pensees-emotions', 'Corps, pensées, émotions', 'Émotions', shelves[1], '5 min 11 s',
+    'Une exploration des liens entre les sensations du corps, les pensées et les émotions.'],
+  ['crise-de-colere', 'Crise de colère : que faire ?', 'Parentalité', shelves[3], '6 min 19 s',
+    'Une vidéo sur les moments de colère chez l’enfant et la façon de les accompagner.']
+].map(([id, title, topic, shelf, length, description]) => ({
+  id, title, topic, shelf, length, description, type: 'Vidéo',
+  video: `media/${id}.mp4`, poster: `images/library/${id}.jpeg`
+}));
+
 export const resources = [
+  ...hostedVideos,
   { id: 'premier-atelier', title: 'Choisir son premier atelier', type: 'Article', topic: 'Découverte', shelf: shelves[1], length: '4 min', image: 'ceramique',
     description: 'Quelques repères pour trouver un format qui vous convient et arriver avec l’esprit libre.',
     sections: [

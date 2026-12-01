@@ -117,7 +117,10 @@ function profileCard(profile) {
 }
 
 function resourceCard(resource) {
-  return `<article class="card"><div class="card-media">${picture(resource.image, 'loading="lazy"')}<span class="listing-type">${resource.type}</span></div>
+  const visual = resource.poster
+    ? `<img src="${escape(resource.poster)}" alt="" width="1280" height="720" loading="lazy"><span class="card-play" aria-hidden="true">${icon('video')}</span>`
+    : picture(resource.image, 'loading="lazy"');
+  return `<article class="card"><div class="card-media${resource.poster ? ' card-video-cover' : ''}">${visual}<span class="listing-type">${resource.type}</span></div>
     <div class="card-body"><div class="event-date">${resource.shelf} · ${resource.length}</div>
     <h3><button class="text-button stretched" data-resource="${resource.id}">${resource.title}</button></h3><p>${resource.description}</p>${resource.source ? `<div class="card-footer"><span>${resource.source}</span></div>` : ''}</div></article>`;
 }
@@ -488,7 +491,7 @@ function renderLibraryResults() {
   });
   const groups = resourceFormats.map(format => {
     const entries = found.filter(resource => resource.type === format.type);
-    return entries.length ? `<section class="library-group"><h2>${format.label}</h2><div class="cards">${entries.map(resourceCard).join('')}</div></section>` : '';
+    return entries.length ? `<section class="library-group${entries.length > 3 ? ' library-group-wide' : ''}"><h2>${format.label}</h2><div class="cards">${entries.map(resourceCard).join('')}</div></section>` : '';
   }).filter(Boolean);
   const result = groups.length ? `<div class="library-groups${groups.length > 1 ? ' library-groups-multiple' : ''}">${groups.join('')}</div>` :
     empty('Aucune ressource trouvée', 'Essayez un autre mot-clé, une autre thématique ou un autre format.');
@@ -616,8 +619,14 @@ function showProfile(profile, opener) {
 }
 
 function showResource(resource, opener) {
-  showDetail(`${picture(resource.image, 'class="dialog-image"')}<div class="dialog-copy">
+  const cover = resource.video ? '' : picture(resource.image, 'class="dialog-image"');
+  const player = resource.video ? `<video class="resource-player" controls playsinline preload="none" aria-labelledby="dialog-title"
+    src="${escape(resource.video)}" poster="${escape(resource.poster)}">
+    <a href="${escape(resource.video)}">Ouvrir la vidéo</a>
+  </video>` : '';
+  showDetail(`${cover}<div class="dialog-copy${resource.video ? ' dialog-video-copy' : ''}">
     <p class="eyebrow">${resource.type} · ${resource.length}</p><h2 id="dialog-title">${resource.title}</h2><p>${resource.description}</p>
+    ${player}
     ${resource.sections?.map(([title, copy]) => `<h3>${title}</h3><p>${copy}</p>`).join('') || ''}
     ${resource.url ? `<p>Source · ${resource.source}</p><a class="button button-dark" href="${escape(safeLink(resource.url))}"
       target="_blank" rel="noopener noreferrer">${{ Article: 'Lire', Vidéo: 'Regarder', Podcast: 'Écouter' }[resource.type]} chez l’éditeur</a>` : ''}</div>`, opener);
@@ -662,6 +671,12 @@ close.innerHTML = icon('close');
 close.addEventListener('click', () => detail.close());
 detail.addEventListener('click', event => { if (event.target === detail) detail.close(); });
 detail.addEventListener('close', () => {
+  const video = detail.querySelector('video');
+  if (video && !detail.open) {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  }
   if (currentPage === 'favoris' && detailOpener?.dataset.event && !favorites.has(detailOpener.dataset.event)) {
     main.innerHTML = saved();
     const title = main.querySelector('h1');
