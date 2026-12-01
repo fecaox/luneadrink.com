@@ -1,4 +1,5 @@
 import { addDays } from './model.mjs';
+import { shelves } from './discovery.mjs';
 
 export const categories = [
   ['Ateliers', 'spark', 'Expérimenter et apprendre'],
@@ -48,31 +49,47 @@ export const events = examples.map(([id, title, category, city, offset, time, pr
 }).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
 export const resources = [
-  { id: 'premier-atelier', title: 'Choisir son premier atelier', type: 'Article', topic: 'Découverte', length: '4 min', image: 'ceramique',
+  { id: 'premier-atelier', title: 'Choisir son premier atelier', type: 'Article', topic: 'Découverte', shelf: shelves[1], length: '4 min', image: 'ceramique',
     description: 'Quelques repères pour trouver un format qui vous convient et arriver avec l’esprit libre.',
     sections: [
       ['Partir de votre envie', 'Posez-vous une question simple : qu’aimeriez-vous faire pendant ce temps ? Apprendre un geste, bouger, échanger ou passer un moment dehors ? Cherchez ensuite un format concret.'],
       ['Lire la fiche avant de partir', 'Repérez la durée, la taille du groupe, le niveau attendu, les conditions d’accès et le coût complet. Si un détail compte pour vous, demandez-le à la personne qui organise.'],
       ['Faire le point après', 'Notez ce qui vous a plu et ce que vous aimeriez ajuster la prochaine fois. Deux ou trois phrases suffisent.']
     ] },
-  { id: 'marche', title: 'Une marche pour mieux observer', type: 'Pratique', topic: 'Nature', length: '10 min', image: 'foret',
+  { id: 'marche', title: 'Une marche pour mieux observer', type: 'Pratique', topic: 'Nature', shelf: shelves[0], length: '10 min', image: 'foret',
     description: 'Une courte invitation à regarder autrement un chemin déjà familier.',
     sections: [
       ['Choisir un trajet', 'Prenez un chemin connu de dix minutes où vous pouvez marcher à votre rythme. Choisissez un point de départ et un point d’arrivée.'],
       ['Suivre trois détails', 'Sur le trajet, choisissez un son, une texture et une couleur. Revenez-y quand vous remarquez que votre attention s’est éloignée.'],
       ['Garder une trace', 'À l’arrivée, écrivez un détail qui vous avait échappé jusque-là. Vous pouvez refaire le même trajet un autre jour et voir ce qui change.']
     ] },
-  { id: 'cercle', title: 'Participer à un cercle de parole', type: 'Article', topic: 'Collectif', length: '5 min', image: 'cercle',
+  { id: 'cercle', title: 'Participer à un cercle de parole', type: 'Article', topic: 'Collectif', shelf: shelves[3], length: '5 min', image: 'cercle',
     description: 'Ce qu’un groupe peut convenir ensemble pour laisser à chacun une place.',
     sections: [
       ['Un cadre expliqué au début', 'Le groupe peut convenir d’une durée, d’un ordre de parole et de ce qu’il souhaite garder confidentiel. Prenez le temps de clarifier ces points.'],
       ['Le droit de passer son tour', 'Les personnes présentes peuvent parler ou écouter. Le rôle d’animation peut aider à équilibrer le temps de parole.'],
       ['Prévoir une clôture', 'Un dernier tour de parole facultatif permet à chacun de dire ce qu’il emporte du moment.']
     ] },
-  { id: 'carnet', title: 'Tenir un carnet d’exploration', type: 'Pratique', topic: 'Créativité', length: '7 min', image: 'yoga',
+  { id: 'carnet', title: 'Tenir un carnet d’exploration', type: 'Pratique', topic: 'Créativité', shelf: shelves[2], length: '7 min', image: 'yoga',
     description: 'Un format simple pour garder les questions et idées qui émergent après une rencontre.',
     sections: [
       ['Trois lignes après une activité', 'Écrivez ce que vous avez essayé, ce que vous avez remarqué et une question qui vous reste.'],
       ['Relire au bout de quelques semaines', 'Cherchez les envies qui reviennent. Choisissez-en une pour décider de votre prochaine exploration.']
-    ] }
+    ] },
+  { id: 'gestes-attentifs', title: 'Une pause de pleine conscience', type: 'Vidéo', topic: 'Méditation', shelf: shelves[0],
+    length: '3 min', image: 'yoga', source: 'France Culture · Christophe André',
+    description: 'Un exercice guidé pour porter son attention sur les gestes ordinaires.',
+    url: 'https://www.youtube.com/watch?v=WQUr50caOec' },
+  { id: 'meditation-meta', title: 'La méditation, d’où vient-elle ?', type: 'Podcast', topic: 'Méditation', shelf: shelves[1],
+    length: 'Série', image: 'foret', source: 'Méta de Choc · Élisabeth Feytit',
+    description: 'Une série qui retrace les origines de différentes pratiques et interroge les promesses qui les entourent.',
+    url: 'https://metadechoc.fr/podcast/chroniques-de-la-spiritualite-contemporaine-2/la-meditation/' },
+  { id: 'changer-paradigme', title: 'Comment j’ai changé de paradigme', type: 'Podcast', topic: 'Parcours', shelf: shelves[2],
+    length: 'Entretien', image: 'foret', source: 'Méta de Choc · Élisabeth Feytit',
+    description: 'La créatrice de Méta de Choc revient sur son parcours et sa découverte de la pensée critique appliquée à soi.',
+    url: 'https://metadechoc.fr/podcast/comment-jai-change-de-paradigme/' },
+  { id: 'decouvrir-cnv', title: 'Découvrir la communication non violente', type: 'Article', topic: 'Écoute', shelf: shelves[3],
+    length: 'Guide', image: 'cercle', source: 'Association pour la Communication NonViolente France',
+    description: 'Quatre repères pour préparer une conversation et formuler une demande concrète.',
+    url: 'https://cnvfrance.fr/communication-non-violente/' }
 ];

@@ -1,5 +1,7 @@
 import { addDays, fold, matchEvents, weekStart } from './model.mjs';
 import { categories, events, profiles, resources } from './data.mjs';
+import { isayaUrl, isayaEvents, isayaCheckedOn, places, isPast, matchIsaya, shelves, retreatChecks } from './discovery.mjs';
+import { mountGlobe } from './globe.mjs';
 
 const icons = {
   search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
@@ -13,6 +15,7 @@ const icons = {
   book: '<path d="M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v13"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>',
   prev: '<path d="m14 5-7 7 7 7"/>', next: '<path d="m10 5 7 7-7 7"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -54,7 +57,10 @@ let agendaWeek = weekStart(events[0]?.date || today);
 let activeFilters = {};
 let view = 'liste';
 let profileType = '';
-let resourceType = '';
+let resourceFilters = {};
+let isayaFilters = {};
+let isayaPeriod = 'all';
+let feedbackEvent = '';
 let toastTimer;
 let detailOpener;
 let currentPage;
@@ -99,7 +105,7 @@ function profileCard(profile) {
 function resourceCard(resource) {
   return `<article class="card"><div class="card-media">${picture(resource.image, 'loading="lazy"')}<span class="listing-type">${resource.type}</span></div>
     <div class="card-body"><div class="event-date">${resource.topic} · ${resource.length}</div>
-    <h3><button class="text-button stretched" data-resource="${resource.id}">${resource.title}</button></h3><p>${resource.description}</p></div></article>`;
+    <h3><button class="text-button stretched" data-resource="${resource.id}">${resource.title}</button></h3><p>${resource.description}</p>${resource.source ? `<div class="card-footer"><span>${resource.source}</span></div>` : ''}</div></article>`;
 }
 
 function options(items, selected, placeholder) {
@@ -137,35 +143,166 @@ function sectionHead(title, description, linkText, href) {
 }
 
 function home() {
-  return `<section class="hero">
-    ${picture('pyrenees', 'class="hero-photo" fetchpriority="high"')}
-    <div class="shell hero-content">
-      <p class="eyebrow hero-label">${icon('pin')} TOULOUSE & ENVIRONS</p>
-      <h1>Explorez ce qui<br><em>vous fait du bien.</em></h1>
-      <p class="hero-description">Des expériences à vivre, des ressources pour aller plus loin et des personnes à rencontrer près de chez vous.</p>
-    </div>
-  </section>
-  <div class="shell search-wrap">${searchForm(true)}</div>
+  const spotlight = isayaEvents.slice(0, 3);
+  const links = { Retraites: '#retraites', Lieux: '#rencontres', Ressources: '#inspiration' };
+  return `${atlas()}
   <section class="shell block events-block">
-    ${sectionHead('Les prochains rendez-vous', 'Un aperçu des ateliers, cours et retraites près de Toulouse.', 'Voir tout l’agenda', '#explorer')}
-    <p class="demo-note">Aperçu du pilote · Événements de démonstration</p>
-    <div class="cards">${events.slice(0, 3).map(eventCard).join('')}</div>
+    ${sectionHead('Isaya Events', 'Des événements qui rapprochent les personnes avant, pendant et après le rendez-vous.', 'Explorer Isaya Events', '#isaya')}
+    <p class="snapshot-note">Sélection de l’agenda officiel, vérifiée le ${date(isayaCheckedOn, { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
+    <div class="cards">${spotlight.map(isayaCard).join('')}</div>
   </section>
   <section class="category-section"><div class="shell block">
-    <h2>Explorez à votre rythme</h2>
-    <div class="category-grid">${categories.map(([label, symbol, note]) => `<a class="category" href="${label === 'Ressources' ? '#inspiration' : label === 'Lieux' ? '#rencontres' : '#explorer'}" data-category="${label}">
+    ${sectionHead('Explorer autour de Toulouse', 'Ateliers, pratiques régulières, retraites et rencontres du pilote.', 'Voir l’agenda local', '#explorer')}
+    <div class="search-local">${searchForm(true)}</div>
+    <div class="category-grid">${categories.map(([label, symbol, note]) => `<a class="category" href="${links[label] || '#explorer'}" data-category="${label}">
       <span class="category-icon">${icon(symbol)}</span><strong>${label}</strong><small>${note}</small></a>`).join('')}</div>
   </div></section>
   <section class="shell block">
-    ${sectionHead('Le carnet de l’Explorateur', 'Des lectures et des pratiques à essayer entre deux rencontres.', 'Voir les ressources', '#inspiration')}
-    <div class="cards">${resources.slice(0, 3).map(resourceCard).join('')}</div>
+    ${sectionHead('Bibliothèque consciente', 'Des articles, pratiques, vidéos et podcasts pour explorer à votre rythme.', 'Voir les ressources', '#inspiration')}
+    <div class="cards">${[resources[1], resources[4], resources[5]].map(resourceCard).join('')}</div>
   </section>
   <section class="shell block">
     ${sectionHead('Celles et ceux qui vous accueillent', 'Découvrez les personnes, les collectifs et les lieux derrière les activités.', 'Ouvrir l’annuaire', '#rencontres')}
     <p class="demo-note">Aperçu du pilote · Profils de démonstration</p>
     <div class="cards">${profiles.slice(0, 3).map(profileCard).join('')}</div>
   </section>
-  <section class="shell block"><div class="callout"><div><h2>Vous animez une activité ?</h2><p>Préparez une proposition pour l’agenda local.</p></div><a class="button button-orange" href="#contribuer">Proposer une activité</a></div></section>`;
+  <section class="shell block"><div class="callout"><div><h2>Faites évoluer le pilote</h2><p>Proposez une activité ou partagez votre expérience de la plateforme.</p></div><div class="atlas-actions"><a class="button button-orange" href="#contribuer">Proposer une activité</a><a class="button atlas-outline" href="#retour">Préparer un retour</a></div></div></section>`;
+}
+
+function atlas() {
+  const first = places[0];
+  return `<section class="atlas" data-atlas>
+    <div class="shell atlas-layout">
+      <div class="atlas-editorial">
+        <p class="eyebrow atlas-region">${icon('pin')} PILOTE · TOULOUSE ET ENVIRONS</p>
+        <h1>Le monde se découvre<br><em>en se rencontrant.</em></h1>
+        <p>Explorez des événements près de chez vous et prolongez les rencontres avec la Bibliothèque consciente.</p>
+        <div class="atlas-actions">
+          <a class="button button-orange" href="#isaya">${icon('calendar')} Voir Isaya Events</a>
+          <a class="button atlas-outline" href="#inspiration">${icon('book')} Ouvrir la bibliothèque</a>
+        </div>
+      </div>
+      <div class="atlas-map">
+        <div class="globe-stage">
+          <div class="globe-orbit" aria-hidden="true"></div>
+          <canvas width="400" height="400" tabindex="0" aria-label="Globe terrestre interactif" aria-describedby="globe-help"></canvas>
+          <button type="button" class="globe-pin" data-atlas-open aria-label="Voir les événements à Toulouse">Toulouse</button>
+        </div>
+        <div class="atlas-panel">
+          <div class="atlas-controls">
+            <button type="button" class="icon-button" data-atlas-rotate="-16" aria-label="Tourner le globe vers l’ouest">${icon('prev')}</button>
+            <button type="button" class="icon-button" data-atlas-reset aria-label="Recentrer le globe sur Toulouse">${icon('globe')}</button>
+            <button type="button" class="icon-button" data-atlas-rotate="16" aria-label="Tourner le globe vers l’est">${icon('next')}</button>
+          </div>
+          <p id="globe-help">Faites pivoter le globe ou choisissez une ville.</p>
+          <div class="atlas-places" aria-label="Villes à explorer">
+            ${places.map(place => `<button type="button" data-atlas-place="${place.id}" aria-pressed="${place.id === first.id}">${place.name}</button>`).join('')}
+          </div>
+          <div class="atlas-place-info"><span id="globe-caption" aria-live="polite">${first.note}</span><button type="button" class="text-button inline-link" data-atlas-open>Voir les événements</button></div>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+function isayaDate(event) {
+  const format = { day: 'numeric', month: 'long', year: 'numeric' };
+  const last = date(event.end || event.start, format);
+  if (!event.end || event.end === event.start) return last;
+  if (event.end.slice(0, 7) === event.start.slice(0, 7)) return `${Number(event.start.slice(-2))}–${last}`;
+  return `${date(event.start, { day: 'numeric', month: 'long' })} au ${last}`;
+}
+
+function isayaCard(event) {
+  return `<article class="card isaya-card">
+    <div class="isaya-art art-${event.color}" aria-hidden="true"><span>${event.city}</span></div>
+    <div class="card-body">
+      <p class="event-date">${icon('calendar')} ${isayaDate(event)}</p>
+      <h3><button type="button" class="text-button stretched" data-isaya-event="${event.id}">${event.title}</button></h3>
+      <p class="card-location">${icon('pin')} ${event.city} · ${event.theme}</p>
+      <p>${event.description}</p>
+      <div class="card-footer"><span>Isaya Events</span><strong>${isPast(event, today) ? 'Terminé' : 'À venir'}</strong></div>
+    </div>
+  </article>`;
+}
+
+function isaya() {
+  return `${pageHeading('ÉVÉNEMENTS', 'Isaya Events', 'Découvrez la sélection issue de l’agenda public d’Isaya et ouvrez les fiches officielles pour accéder au programme et aux options de participation.', 'calendar')}
+  <section class="shell page-body">
+    <form id="isaya-search" class="search-panel isaya-search" role="search">
+      <div class="search-main">
+        <label class="search-field query-field">${icon('search')}<span><b>Événement ou thème</b><input type="search" name="query" placeholder="Nom, conférences, rencontres…" value="${escape(isayaFilters.query)}"></span></label>
+        <label class="search-field">${icon('pin')}<span><b>Ville</b><select name="city">${options(places.map(place => place.name), isayaFilters.city, 'Toutes les villes')}</select></span></label>
+        <button class="button button-orange search-submit" type="submit">${icon('search')} Rechercher</button>
+      </div>
+    </form>
+    <div class="results-toolbar">
+      <div class="facets compact" role="group" aria-label="Période">
+        ${[['all', 'Tout voir'], ['future', 'À venir'], ['past', 'Archives']].map(([value, name]) =>
+          `<button type="button" data-isaya-period="${value}" aria-pressed="${isayaPeriod === value}">${name}</button>`).join('')}
+      </div>
+      <a class="button button-outline" href="${isayaUrl}" target="_blank" rel="noopener noreferrer">Agenda complet sur Isaya</a>
+    </div>
+    <p class="snapshot-note">Sélection vérifiée le ${date(isayaCheckedOn, { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
+    <div id="isaya-results" aria-live="polite"></div>
+    <section class="isaya-bridge">
+      <div><h2>Les rencontres avec Isaya</h2><p>Selon l’événement, les personnes inscrites peuvent repérer d’autres participants, échanger pendant le rendez-vous et retrouver leurs contacts après.</p></div>
+      <a class="button button-outline" href="${isayaUrl}/a-propos" target="_blank" rel="noopener noreferrer">Découvrir le fonctionnement d’Isaya</a>
+    </section>
+  </section>`;
+}
+
+function renderIsayaResults() {
+  const found = matchIsaya(isayaEvents, isayaFilters);
+  const recent = found.filter(event => !isPast(event, today));
+  const older = found.filter(event => isPast(event, today));
+  const archive = older.length ? `<section><h2>Événements passés</h2><div class="cards">${older.map(isayaCard).join('')}</div></section>` :
+    empty('Aucune archive trouvée', 'Essayez un autre nom ou choisissez toutes les villes.');
+  const upcoming = recent.length ? `<section><h2>À venir</h2><div class="cards">${recent.map(isayaCard).join('')}</div></section>` :
+    empty('Pas de rendez-vous à venir dans cette sélection', 'Consultez l’agenda officiel pour les annonces les plus récentes.',
+      `<a class="button button-outline" href="${isayaUrl}" target="_blank" rel="noopener noreferrer">Consulter Isaya Events</a>`);
+  document.querySelectorAll('[data-isaya-period]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.isayaPeriod === isayaPeriod)));
+  document.querySelector('#isaya-results').innerHTML = isayaPeriod === 'future' ? upcoming :
+    isayaPeriod === 'past' ? archive : upcoming + archive;
+}
+
+function showIsayaEvent(event, opener) {
+  const past = isPast(event, today);
+  showDetail(`<div class="isaya-art dialog-art art-${event.color}" aria-hidden="true"><span>${event.city}</span></div><div class="dialog-copy">
+    <p class="eyebrow">ISAYA EVENTS · ${past ? 'ARCHIVE' : 'À VENIR'}</p><h2 id="dialog-title">${event.title}</h2>
+    <div class="facts"><span>${icon('calendar')} ${isayaDate(event)}</span><span>${icon('pin')} ${event.venue}</span></div>
+    <p>${event.description}</p>
+    <div class="dialog-actions"><a class="button button-dark" href="${isayaUrl}/${event.slug}" target="_blank" rel="noopener noreferrer">Voir la fiche officielle sur Isaya</a>
+    ${past ? `<a class="button button-outline" href="#retour" data-feedback-event="${event.id}">Préparer un retour</a>` : ''}</div>
+  </div>`, opener);
+}
+
+function retreats() {
+  const examples = events.filter(event => event.category === 'Retraites');
+  return `${pageHeading('PRENDRE LE TEMPS', 'Les retraites', 'Explorez les séjours et retrouvez les informations à vérifier avant de choisir.', 'mountain')}
+  <section class="shell page-body">
+    <div class="retreat-checks"><h2>Bien choisir sa retraite</h2><div class="check-grid">${retreatChecks.map(([title, copy]) =>
+      `<article><h3>${title}</h3><p>${copy}</p></article>`).join('')}</div></div>
+    <h2 class="examples-title">Aperçu d’une fiche retraite</h2>
+    <p class="demo-note">Séjour de démonstration</p>
+    <div class="cards">${examples.map(eventCard).join('')}</div>
+  </section>`;
+}
+
+function feedback() {
+  const draft = read('retour', {});
+  return `${pageHeading('PILOTE TOULOUSE', 'Votre retour d’expérience', 'Après un événement ou une visite du site, indiquez ce qui vous a aidé et ce qui vous a manqué.', 'people')}
+  <section class="shell page-body"><form id="feedback" class="proposal">
+    <p>Préparez un retour sans coordonnées personnelles. Le bouton télécharge un fichier que vous pouvez transmettre vous-même.</p>
+    <div class="form-grid">
+      <label>Votre expérience <select name="event">${options(isayaEvents.map(event => [event.id, event.title]), feedbackEvent || draft.event, 'Plateforme en général')}</select></label>
+      <label>Facilité d’utilisation <select name="ease" required>${options(['Très simple', 'Assez simple', 'Assez difficile', 'Très difficile'], draft.ease, 'Choisir une réponse')}</select></label>
+      <label class="wide">Qu’est-ce qui a bien fonctionné ? <textarea name="useful" rows="3" maxlength="800" required>${escape(draft.useful)}</textarea></label>
+      <label class="wide">Que pourrait-on améliorer ? <textarea name="improve" rows="4" maxlength="1200">${escape(draft.improve)}</textarea></label>
+    </div>
+    <div class="form-actions"><button class="button button-outline" type="button" id="save-feedback">Enregistrer le brouillon</button>
+    <button class="button button-dark" type="submit">Télécharger mon retour</button></div>
+  </form></section>`;
 }
 
 function pageHeading(label, title, copy, symbol) {
@@ -219,10 +356,32 @@ function facets(items, selected, type) {
 }
 
 function library() {
-  const visible = resources.filter(resource => !resourceType || resource.type === resourceType);
-  return `${pageHeading('S’INSPIRER', 'Le carnet de l’Explorateur', 'Des ressources pour préparer une rencontre, essayer une pratique ou approfondir un sujet.', 'book')}
-  <section class="shell page-body">${facets(['Article', 'Pratique'], resourceType, 'resource')}
-  <div id="library-results" class="cards">${visible.map(resourceCard).join('')}</div></section>`;
+  return `${pageHeading('S’INSPIRER', 'Bibliothèque consciente', 'Trouvez une pratique, un article, un podcast ou une vidéo. Les ressources externes s’ouvrent chez leur éditeur.', 'book')}
+  <section class="shell page-body">
+    <form class="search-panel library-search" id="library-search" role="search">
+      <div class="search-main">
+        <label class="search-field query-field">${icon('search')}<span><b>Mot-clé</b><input type="search" name="query" placeholder="Écoute, méditation, nature…" value="${escape(resourceFilters.query)}"></span></label>
+        <label class="search-field">${icon('book')}<span><b>Rubrique</b><select name="shelf">${options(shelves, resourceFilters.shelf, 'Toutes les rubriques')}</select></span></label>
+        <label class="search-field"><span><b>Format</b><select name="type">${options(['Article', 'Pratique', 'Podcast', 'Vidéo'], resourceFilters.type, 'Tous les formats')}</select></span></label>
+        <button class="button button-orange search-submit" type="submit">${icon('search')} Rechercher</button>
+      </div>
+    </form>
+    <div id="library-results" aria-live="polite"></div>
+  </section>`;
+}
+
+function renderLibraryResults() {
+  const { query = '', type, shelf } = resourceFilters;
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const found = resources.filter(resource => {
+    const text = fold([resource.title, resource.topic, resource.shelf, resource.description, resource.source].join(' '));
+    return (!type || resource.type === type) && (!shelf || resource.shelf === shelf) && words.every(word => text.includes(word));
+  });
+  const result = found.length ? shelves.map(name => {
+    const entries = found.filter(resource => resource.shelf === name);
+    return entries.length ? `<section class="shelf"><h2>${name}</h2><div class="cards">${entries.map(resourceCard).join('')}</div></section>` : '';
+  }).join('') : empty('Aucune ressource trouvée', 'Essayez un autre mot-clé ou changez de format.');
+  document.querySelector('#library-results').innerHTML = `<p class="library-count">${found.length} ressource${found.length === 1 ? '' : 's'}</p>` + result;
 }
 
 function directory() {
@@ -265,20 +424,35 @@ function contribute() {
 function about() {
   return `${pageHeading('LE PROJET', 'Découvrir, apprendre et rencontrer', 'L’Explorateur conscient rassemble des initiatives de connaissance de soi, de mieux-être et de lien au collectif.', 'spark')}
     <section class="shell page-body prose">
-      <h2>Un départ à l’échelle locale</h2><p>Le pilote prend Toulouse et ses environs comme terrain d’exploration. Il réunit un agenda, un carnet de ressources et un annuaire des personnes et des lieux qui accueillent ces pratiques.</p>
+      <h2>Un départ à l’échelle locale</h2><p>Le pilote prend Toulouse et ses environs comme terrain d’exploration. Il relie l’agenda local, une sélection issue des événements publics d’Isaya et une bibliothèque de ressources.</p>
       <h2>Des fiches pour choisir librement</h2><p>Chaque fiche présente le format, la date, le lieu, les langues, le prix et les informations pratiques. Quand un lien est disponible, l’inscription s’effectue auprès de l’organisateur.</p>
       <h2>Des propositions diverses</h2><p>Vous pouvez venir pour une lecture, un atelier ou une rencontre. Le projet donne de la place à des approches variées et invite chaque personne à choisir ce qui lui convient.</p>
+      <h2>Des rôles à explorer</h2><p>Isaya publie les événements et gère les échanges et inscriptions sur ses fiches. L’Explorateur propose la sélection éditoriale. Toulouse Connexion figure parmi les relais locaux envisagés pour le pilote.</p>
       <a class="button button-dark" href="#contribuer">Contribuer au pilote</a>
     </section>`;
 }
 
-const pages = { accueil: home, explorer: agenda, inspiration: library, rencontres: directory, favoris: saved, contribuer: contribute, 'a-propos': about };
+const pages = { accueil: home, isaya, explorer: agenda, inspiration: library, rencontres: directory,
+  retraites: retreats, retour: feedback, favoris: saved, contribuer: contribute, 'a-propos': about };
+let isayaRoute;
 function render(resetScroll = false) {
-  const asked = location.hash.slice(1);
+  const [asked, placeId] = location.hash.slice(1).split('/');
+  if (asked === 'isaya' && isayaRoute !== location.hash) {
+    isayaRoute = location.hash;
+    isayaFilters = { city: places.find(place => place.id === placeId)?.name || '' };
+    isayaPeriod = 'all';
+  }
+  if (asked !== 'isaya') isayaRoute = undefined;
   currentPage = Object.hasOwn(pages, asked) ? asked : 'accueil';
   if (detail.open) detail.close();
   main.innerHTML = pages[currentPage]();
   if (currentPage === 'explorer') renderAgendaResults();
+  if (currentPage === 'isaya') renderIsayaResults();
+  if (currentPage === 'inspiration') renderLibraryResults();
+  if (currentPage === 'accueil') mountGlobe(main.querySelector('[data-atlas]'), places, city => {
+    const place = places.find(location => location.name === city);
+    location.hash = 'isaya/' + place.id;
+  });
   document.querySelectorAll('#navigation a, #favorites-link').forEach(link => {
     if (link.hash === '#' + currentPage) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -331,7 +505,9 @@ function showProfile(profile, opener) {
 function showResource(resource, opener) {
   showDetail(`${picture(resource.image, 'class="dialog-image"')}<div class="dialog-copy">
     <p class="eyebrow">${resource.type} · ${resource.length}</p><h2 id="dialog-title">${resource.title}</h2><p>${resource.description}</p>
-    ${resource.sections.map(([title, copy]) => `<h3>${title}</h3><p>${copy}</p>`).join('')}</div>`, opener);
+    ${resource.sections?.map(([title, copy]) => `<h3>${title}</h3><p>${copy}</p>`).join('') || ''}
+    ${resource.url ? `<p>Source · ${resource.source}</p><a class="button button-dark" href="${escape(safeLink(resource.url))}"
+      target="_blank" rel="noopener noreferrer">${{ Article: 'Lire', Vidéo: 'Regarder', Podcast: 'Écouter' }[resource.type]} chez l’éditeur</a>` : ''}</div>`, opener);
 }
 
 function setFavorite(id) {
@@ -352,17 +528,17 @@ function setFavorite(id) {
     'Favoris disponibles pendant cette visite.');
 }
 
-function downloadProposal(data) {
+function downloadJson(data, filename, message) {
   const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `activite-${fold(data.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'proposition'}.json`;
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  notify('Fiche prête à être partagée.');
+  notify(message);
 }
 
 const menuButton = document.querySelector('#menu-button');
@@ -389,15 +565,21 @@ menuButton.addEventListener('click', () => {
 });
 
 document.addEventListener('click', event => {
-  const control = event.target.closest('button, a[data-category]');
+  const control = event.target.closest('button, a[data-category], a[data-feedback-event]');
   if (!control) return;
   const { event: eventId, profile, resource, favorite, category, week, view: nextView, facet, value } = control.dataset;
+  if (control.dataset.feedbackEvent) feedbackEvent = control.dataset.feedbackEvent;
+  if (control.dataset.isayaPeriod) {
+    isayaPeriod = control.dataset.isayaPeriod;
+    renderIsayaResults();
+  }
+  if (control.dataset.isayaEvent) showIsayaEvent(isayaEvents.find(item => item.id === control.dataset.isayaEvent), control);
   if (eventId) showEvent(events.find(item => item.id === eventId), control);
   if (profile) showProfile(profiles.find(item => item.id === profile), control);
   if (resource) showResource(resources.find(item => item.id === resource), control);
   if (favorite) setFavorite(favorite);
   if (category === 'Lieux') profileType = 'Lieu';
-  if (categoriesOfEvents.includes(category)) {
+  if (category !== 'Retraites' && categoriesOfEvents.includes(category)) {
     activeFilters = { category };
     view = 'liste';
   }
@@ -411,7 +593,6 @@ document.addEventListener('click', event => {
     renderAgendaResults();
   }
   if (facet) {
-    if (facet === 'resource') resourceType = value;
     if (facet === 'profile') profileType = value;
     render();
     [...main.querySelectorAll('[data-facet]')].find(button => button.dataset.value === value)?.focus();
@@ -421,6 +602,11 @@ document.addEventListener('click', event => {
     agendaWeek = weekStart(events[0]?.date || today);
     render();
     document.querySelector('#catalog-query').focus();
+  }
+  if (control.id === 'save-feedback') {
+    const draft = Object.fromEntries(new FormData(document.querySelector('#feedback')));
+    feedbackEvent = '';
+    notify(write('retour', draft) ? 'Brouillon enregistré sur cet appareil.' : 'Le navigateur bloque l’enregistrement du brouillon.');
   }
   if (control.id === 'save-draft') {
     const draft = Object.fromEntries(new FormData(document.querySelector('#proposal')));
@@ -449,6 +635,20 @@ document.addEventListener('submit', event => {
       renderAgendaResults();
     }
   }
+  if (form.id === 'isaya-search') {
+    event.preventDefault();
+    isayaFilters = values;
+    renderIsayaResults();
+  }
+  if (form.id === 'library-search') {
+    event.preventDefault();
+    resourceFilters = values;
+    renderLibraryResults();
+  }
+  if (form.id === 'feedback') {
+    event.preventDefault();
+    downloadJson(values, 'retour-explorateur.json', 'Retour prêt à être partagé.');
+  }
   if (form.id === 'proposal') {
     event.preventDefault();
     const booking = form.elements.bookingUrl;
@@ -457,7 +657,8 @@ document.addEventListener('submit', event => {
       booking.reportValidity();
       return;
     }
-    downloadProposal(values);
+    const slug = fold(values.title).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'proposition';
+    downloadJson(values, `activite-${slug}.json`, 'Fiche prête à être partagée.');
   }
 });
 document.addEventListener('input', event => {
