@@ -2,6 +2,7 @@ import { addDays, fold, matchEvents, monthDays, monthStart, moveMonths, weekStar
 import { categories, events, profiles, resources } from './data.mjs';
 import { isayaUrl, isayaEvents, isayaCheckedOn, places, isPast, matchIsaya, shelves, retreatChecks } from './discovery.mjs';
 import { mountGlobe } from './globe.mjs';
+import { autopilot, editorialArticles, parentDossiers, readingGroups } from './editorial.mjs';
 
 const icons = {
   search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
@@ -19,6 +20,7 @@ const icons = {
   video: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>',
   headphones: '<path d="M4 13v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="12" width="5" height="7" rx="2"/><rect x="16" y="12" width="5" height="7" rx="2"/>',
   article: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -36,7 +38,8 @@ const resourceFormats = [
   { type: 'Article', label: 'Articles', slug: 'articles', icon: 'article' },
   { type: 'Pratique', label: 'Pratiques', slug: 'pratiques', icon: 'spark' }
 ];
-const resourceTopics = [...new Set(resources.map(resource => resource.topic))].sort((a, b) => a.localeCompare(b, 'fr'));
+const libraryResources = [...resources, ...editorialArticles];
+const resourceTopics = [...new Set(libraryResources.map(resource => resource.topic))].sort((a, b) => a.localeCompare(b, 'fr'));
 const agendaRoutes = { liste: '#explorer', semaine: '#explorer/semaine', mois: '#explorer/calendrier' };
 const categoriesOfEvents = categories.slice(0, 4).map(([name]) => name);
 const cities = [...new Set(events.map(event => event.city))].sort((a, b) => a.localeCompare(b, 'fr'));
@@ -117,12 +120,17 @@ function profileCard(profile) {
 }
 
 function resourceCard(resource) {
-  const visual = resource.poster
+  const isEditorial = Number.isInteger(resource.group);
+  const visual = isEditorial ? '' : resource.poster
     ? `<img src="${escape(resource.poster)}" alt="" width="1280" height="720" loading="lazy"><span class="card-play" aria-hidden="true">${icon('video')}</span>`
     : picture(resource.image, 'loading="lazy"');
-  return `<article class="card"><div class="card-media${resource.poster ? ' card-video-cover' : ''}">${visual}<span class="listing-type">${resource.type}</span></div>
-    <div class="card-body"><div class="event-date">${resource.shelf} · ${resource.length}</div>
-    <h3><button class="text-button stretched" data-resource="${resource.id}">${resource.title}</button></h3><p>${resource.description}</p>${resource.source ? `<div class="card-footer"><span>${resource.source}</span></div>` : ''}</div></article>`;
+  const media = isEditorial ? '' : `<div class="card-media${resource.poster ? ' card-video-cover' : ''}">${visual}<span class="listing-type">${resource.type}</span></div>`;
+  return `<article class="card${isEditorial ? ` article-card article-tone-${resource.group}` : ''}">${media}
+    <div class="card-body">
+      <div class="event-date">${isEditorial ? icon('article') + ' ' + escape(resource.topic) : escape(resource.shelf)} · ${escape(resource.length)}</div>
+      <h3><button class="text-button stretched" data-resource="${escape(resource.id)}">${escape(resource.title)}</button></h3>
+      <p>${escape(resource.description)}</p>${resource.source ? `<div class="card-footer"><span>${escape(resource.source)}</span></div>` : ''}
+    </div></article>`;
 }
 
 function options(items, selected, placeholder) {
@@ -143,7 +151,7 @@ function searchForm(home = false) {
         <select id="${prefix}-city" name="city">${options(cities, filters.city, 'Tous les lieux')}</select></span></label>
       <label class="search-field" for="${prefix}-category">${icon('spark')}<span><b>Quel format ?</b>
         <select id="${prefix}-category" name="category">${options(categoriesOfEvents, filters.category, 'Tous les types')}</select></span></label>
-      <button class="button button-orange search-submit" type="submit">${icon('search')} Rechercher</button>
+      <button class="button button-accent search-submit" type="submit">${icon('search')} Rechercher</button>
     </div>
     ${home ? '' : `<div class="filters-extra">
       <label>À partir du <input name="from" type="date" value="${escape(filters.from)}"></label>
@@ -177,13 +185,14 @@ function home() {
   <section class="shell block">
     ${sectionHead('Bibliothèque consciente', 'Des articles, pratiques, vidéos et podcasts pour explorer à votre rythme.', 'Voir les ressources', '#inspiration')}
     ${libraryFormatChoices(true)}
+    ${dossierCards()}
   </section>
   <section class="shell block">
     ${sectionHead('Celles et ceux qui vous accueillent', 'Découvrez les personnes, les collectifs et les lieux derrière les activités.', 'Ouvrir l’annuaire', '#rencontres')}
     <p class="demo-note">Aperçu du pilote · Profils de démonstration</p>
     <div class="cards">${profiles.slice(0, 3).map(profileCard).join('')}</div>
   </section>
-  <section class="shell block"><div class="callout"><div><h2>Faites évoluer le pilote</h2><p>Proposez une activité ou partagez votre expérience de la plateforme.</p></div><div class="atlas-actions"><a class="button button-orange" href="#contribuer">Proposer une activité</a><a class="button atlas-outline" href="#retour">Préparer un retour</a></div></div></section>`;
+  <section class="shell block"><div class="callout"><div><h2>Faites évoluer le pilote</h2><p>Proposez une activité ou partagez votre expérience de la plateforme.</p></div><div class="atlas-actions"><a class="button button-accent" href="#contribuer">Proposer une activité</a><a class="button atlas-outline" href="#retour">Préparer un retour</a></div></div></section>`;
 }
 
 function atlas() {
@@ -195,7 +204,7 @@ function atlas() {
         <h1>Le monde se découvre<br><em>en se rencontrant.</em></h1>
         <p>Explorez des événements près de chez vous et prolongez les rencontres avec la Bibliothèque consciente.</p>
         <div class="atlas-actions">
-          <a class="button button-orange" href="#isaya">${icon('calendar')} Voir Isaya Events</a>
+          <a class="button button-accent" href="#isaya">${icon('calendar')} Voir Isaya Events</a>
           <a class="button atlas-outline" href="#inspiration">${icon('book')} Ouvrir la bibliothèque</a>
         </div>
       </div>
@@ -250,7 +259,7 @@ function isaya() {
       <div class="search-main">
         <label class="search-field query-field">${icon('search')}<span><b>Événement ou thème</b><input type="search" name="query" placeholder="Nom, conférences, rencontres…" value="${escape(isayaFilters.query)}"></span></label>
         <label class="search-field">${icon('pin')}<span><b>Ville</b><select name="city">${options(places.map(place => place.name), isayaFilters.city, 'Toutes les villes')}</select></span></label>
-        <button class="button button-orange search-submit" type="submit">${icon('search')} Rechercher</button>
+        <button class="button button-accent search-submit" type="submit">${icon('search')} Rechercher</button>
       </div>
     </form>
     <div class="results-toolbar">
@@ -456,6 +465,66 @@ function setLibraryFilters(filters) {
   renderLibraryResults();
 }
 
+const parentsHub = {
+  slug: 'parents', title: 'Accompagner ses enfants', image: 'images/dossiers/mettre-des-mots.jpeg',
+  description: 'Quatre sujets pour accompagner les émotions des enfants et celles des parents.'
+};
+
+function dossierCards(dossiers = [autopilot, parentsHub]) {
+  if (!dossiers.length) return '';
+  return `<div class="dossier-choices">${dossiers.map(dossier => {
+    const featured = dossier === autopilot;
+    return `<article class="dossier-tile${featured ? ' dossier-tile-featured' : ''}">
+      <img src="${escape(dossier.image)}" alt="" width="${featured ? 900 : 1600}" height="${featured ? 1600 : 900}" loading="lazy">
+      <div><p class="eyebrow">${featured ? 'DOSSIER' : 'PARENTALITÉ'}</p>
+      <h3><a class="stretched" href="#dossier/${dossier.slug}">${escape(dossier.title)}</a></h3>
+      <p>${escape(dossier.description)}</p></div>
+    </article>`;
+  }).join('')}</div>`;
+}
+
+function dossierPage() {
+  const section = location.hash.split('/')[1];
+  if (section === 'parents') {
+    return `${pageHeading('PARENTALITÉ', 'Accompagner ses enfants', 'Des ressources pour les moments de colère ou de frustration, et pour parler des émotions au quotidien.', 'people')}
+      <section class="shell page-body">
+      <a class="back-link" href="#inspiration">Bibliothèque consciente</a>
+      <div class="cards parent-cards">${parentDossiers.map(dossier => `<article class="card">
+        <div class="card-media dossier-cover"><img src="${escape(dossier.image)}" alt="" width="1600" height="900" loading="lazy"></div>
+        <div class="card-body"><h2><a class="stretched" href="#dossier/${dossier.slug}">${escape(dossier.title)}</a></h2><p>${escape(dossier.description)}</p></div>
+      </article>`).join('')}</div>
+    </section>`;
+  }
+  const dossier = section === autopilot.slug ? autopilot : parentDossiers.find(entry => entry.slug === section);
+  if (!dossier) return `${pageHeading('BIBLIOTHÈQUE', 'Dossier introuvable', 'Retrouvez les dossiers et articles dans la bibliothèque.', 'book')}
+    <section class="shell page-body"><a class="button button-dark" href="#inspiration">Ouvrir la bibliothèque</a></section>`;
+
+  const isAutopilot = dossier === autopilot;
+  return `<section class="shell page-body dossier-page">
+    <a class="back-link" href="${isAutopilot ? '#inspiration' : '#dossier/parents'}">${isAutopilot ? 'Bibliothèque consciente' : 'Accompagner ses enfants'}</a>
+    <div class="dossier-layout${isAutopilot ? ' dossier-portrait' : ''}">
+      <header class="dossier-intro">
+        <p class="eyebrow">${icon(isAutopilot ? 'book' : 'people')} ${isAutopilot ? 'DOSSIER THÉMATIQUE' : 'PARENTALITÉ'}</p>
+        <h1>${escape(dossier.title)}</h1><p>${escape(dossier.description)}</p>
+      </header>
+      <figure><img src="${escape(dossier.image)}" alt="" width="${isAutopilot ? 900 : 1600}" height="${isAutopilot ? 1600 : 900}"></figure>
+      <section class="reference-section" aria-label="Ressources du dossier">
+        <h2>À lire, à écouter et à regarder</h2>
+        <ul class="reference-list">${dossier.items.map(dossierReference).join('')}</ul>
+      </section>
+    </div>
+  </section>`;
+}
+
+function dossierReference(item) {
+  const kind = { 'Vidéo': 'video', Podcast: 'headphones', Article: 'article', 'À imprimer': 'book' }[item.type];
+  const title = item.id
+    ? `<button type="button" class="text-button stretched" data-resource="${escape(item.id)}">${escape(item.title)}</button>`
+    : `<a class="stretched" href="${escape(safeLink(item.url))}" target="_blank" rel="noopener noreferrer">${escape(item.title)}</a>`;
+  return `<li class="reference-item"><span class="format-icon">${icon(kind)}</span>
+    <div><p class="reference-source">${escape(item.type)} · ${escape(item.source)}</p><h3>${title}</h3><p>${escape(item.copy)}</p></div></li>`;
+}
+
 function library() {
   return `${pageHeading('S’INSPIRER', 'Bibliothèque consciente', 'Choisissez ce que vous voulez regarder, écouter, lire ou essayer.', 'book')}
   <section class="shell page-body">
@@ -465,37 +534,53 @@ function library() {
         <label class="search-field">${icon('book')}<span><b>Thématique</b><select name="shelf">
           <option value="">Toutes les thématiques</option>
           <optgroup label="Thèmes">${resourceTopics.map(topic => `<option value="topic:${escape(topic)}"${resourceFilters.shelf === 'topic:' + topic ? ' selected' : ''}>${escape(topic)}</option>`).join('')}</optgroup>
+          <optgroup label="Séries d’articles">${readingGroups.map((label, index) => `<option value="group:${index}"${resourceFilters.shelf === 'group:' + index ? ' selected' : ''}>${escape(label)}</option>`).join('')}</optgroup>
           <optgroup label="Rubriques">${shelves.map(shelf => `<option value="${escape(shelf)}"${resourceFilters.shelf === shelf ? ' selected' : ''}>${escape(shelf)}</option>`).join('')}</optgroup>
         </select></span></label>
         <label class="search-field"><span><b>Format</b><select name="type">${options(resourceFormats.map(format => [format.type, format.label]), resourceFilters.type, 'Tous les formats')}</select></span></label>
-        <button class="button button-orange search-submit" type="submit">${icon('search')} Rechercher</button>
+        <button class="button button-accent search-submit" type="submit">${icon('search')} Rechercher</button>
       </div>
     </form>
     ${libraryFormatChoices()}
-    <div id="library-results" aria-live="polite"></div>
+    <div id="library-dossiers"></div><div id="library-results" aria-live="polite"></div>
   </section>`;
 }
 
 function renderLibraryResults() {
   const { query = '', type, shelf } = resourceFilters;
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const found = resources.filter(resource => {
-    const text = fold([resource.title, resource.topic, resource.shelf, resource.description, resource.source].join(' '));
+  const found = libraryResources.filter(resource => {
+    const text = fold([resource.title, resource.topic, resource.shelf, readingGroups[resource.group], resource.description, resource.source].join(' '));
     return (!type || resource.type === type)
-      && (!shelf || resource.shelf === shelf || 'topic:' + resource.topic === shelf)
+      && (!shelf || resource.shelf === shelf || 'topic:' + resource.topic === shelf || 'group:' + resource.group === shelf)
       && words.every(word => text.includes(word));
   });
   document.querySelectorAll('[data-library-format]').forEach(button => {
     const format = resourceFormats.find(item => item.slug === button.dataset.libraryFormat);
     button.setAttribute('aria-pressed', String((type || '') === (format?.type || '')));
   });
+  const dossiers = [autopilot, ...parentDossiers].filter(dossier => {
+    const topic = dossier === autopilot ? 'Habitudes' : 'Parentalité';
+    const extra = dossier === autopilot ? 'autopilote stopper' : 'parents enfants';
+    const searchable = fold([dossier.title, dossier.description, topic, extra].join(' '));
+    return (!shelf || shelf === 'topic:' + topic) && words.every(word => searchable.includes(word));
+  });
+  document.querySelector('#library-dossiers').innerHTML = type ? '' : (!shelf && !words.length ? dossierCards() : dossierCards(dossiers));
   const groups = resourceFormats.map(format => {
     const entries = found.filter(resource => resource.type === format.type);
-    return entries.length ? `<section class="library-group${entries.length > 3 ? ' library-group-wide' : ''}"><h2>${format.label}</h2><div class="cards">${entries.map(resourceCard).join('')}</div></section>` : '';
+    if (!entries.length) return '';
+    const cards = values => `<div class="cards">${values.map(resourceCard).join('')}</div>`;
+    const content = format.type === 'Article' && entries.some(resource => Number.isInteger(resource.group))
+      ? [...readingGroups.map((label, index) => [label, entries.filter(resource => resource.group === index)]),
+        ['Autres lectures', entries.filter(resource => !Number.isInteger(resource.group))]]
+        .filter(([, values]) => values.length)
+        .map(([label, values]) => `<section class="reading-group"><h3>${label}</h3>${cards(values)}</section>`).join('')
+      : cards(entries);
+    return `<section class="library-group${entries.length > 3 ? ' library-group-wide' : ''}"><h2>${format.label}</h2>${content}</section>`;
   }).filter(Boolean);
   const result = groups.length ? `<div class="library-groups${groups.length > 1 ? ' library-groups-multiple' : ''}">${groups.join('')}</div>` :
-    empty('Aucune ressource trouvée', 'Essayez un autre mot-clé, une autre thématique ou un autre format.');
-  document.querySelector('#library-results').innerHTML = `<p class="library-count">${found.length} ressource${found.length === 1 ? '' : 's'}</p>` + result;
+    (!type && dossiers.length ? '' : empty('Aucune ressource trouvée', 'Essayez un autre mot-clé, une autre thématique ou un autre format.'));
+  document.querySelector('#library-results').innerHTML = result ? `<p class="library-count">${found.length} ressource${found.length === 1 ? '' : 's'}</p>` + result : '';
 }
 
 function directory() {
@@ -547,7 +632,7 @@ function about() {
 }
 
 const pages = { accueil: home, isaya, explorer: agenda, inspiration: library, rencontres: directory,
-  retraites: retreats, retour: feedback, favoris: saved, contribuer: contribute, 'a-propos': about };
+  retraites: retreats, retour: feedback, favoris: saved, contribuer: contribute, dossier: dossierPage, 'a-propos': about };
 let isayaRoute;
 function render(resetScroll = false) {
   const [asked, sectionId] = location.hash.slice(1).split('/');
@@ -570,7 +655,7 @@ function render(resetScroll = false) {
     location.hash = 'isaya/' + place.id;
   });
   document.querySelectorAll('#navigation a, #favorites-link').forEach(link => {
-    if (link.hash === '#' + currentPage) link.setAttribute('aria-current', 'page');
+    if ((link.hash === '#' + currentPage || currentPage === 'dossier' && link.hash === '#inspiration')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   document.querySelector('.site-header').classList.remove('menu-open');
@@ -619,12 +704,13 @@ function showProfile(profile, opener) {
 }
 
 function showResource(resource, opener) {
-  const cover = resource.video ? '' : picture(resource.image, 'class="dialog-image"');
+  const isEditorial = Number.isInteger(resource.group);
+  const cover = resource.video || isEditorial ? '' : picture(resource.image, 'class="dialog-image"');
   const player = resource.video ? `<video class="resource-player" controls playsinline preload="none" aria-labelledby="dialog-title"
     src="${escape(resource.video)}" poster="${escape(resource.poster)}">
     <a href="${escape(resource.video)}">Ouvrir la vidéo</a>
   </video>` : '';
-  showDetail(`${cover}<div class="dialog-copy${resource.video ? ' dialog-video-copy' : ''}">
+  showDetail(`${cover}<div class="dialog-copy${resource.video || isEditorial ? ' dialog-video-copy' : ''}">
     <p class="eyebrow">${resource.type} · ${resource.length}</p><h2 id="dialog-title">${resource.title}</h2><p>${resource.description}</p>
     ${player}
     ${resource.sections?.map(([title, copy]) => `<h3>${title}</h3><p>${copy}</p>`).join('') || ''}
@@ -666,6 +752,7 @@ function downloadJson(data, filename, message) {
 const menuButton = document.querySelector('#menu-button');
 menuButton.innerHTML = icon('menu');
 document.querySelector('#favorites-link').innerHTML = icon('heart');
+document.querySelector('#instagram-link').innerHTML = icon('instagram');
 const close = detail.querySelector('.close-dialog');
 close.innerHTML = icon('close');
 close.addEventListener('click', () => detail.close());
@@ -704,7 +791,7 @@ document.addEventListener('click', event => {
   if (control.dataset.isayaEvent) showIsayaEvent(isayaEvents.find(item => item.id === control.dataset.isayaEvent), control);
   if (eventId) showEvent(events.find(item => item.id === eventId), control);
   if (profile) showProfile(profiles.find(item => item.id === profile), control);
-  if (resource) showResource(resources.find(item => item.id === resource), control);
+  if (resource) showResource(libraryResources.find(item => item.id === resource), control);
   if (favorite) setFavorite(favorite);
   if (category === 'Lieux') profileType = 'Lieu';
   if (category !== 'Retraites' && categoriesOfEvents.includes(category)) {
